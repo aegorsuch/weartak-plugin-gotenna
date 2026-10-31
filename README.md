@@ -135,13 +135,18 @@ The release identifies the authoritative canonical source commit even when that
 commit has not yet been mirrored to GitHub.
 
 The stable rolling release is titled **TAK.gov Forge CI/CD Pipeline Release
-(5.8.4-p<IID>)**, with asset `goTenna-5.8.4-p<IID>.apk`, marked Latest.
+(5.8.4-p<IID>)**, with asset
+`WearTAK-Plugin-goTenna-5.8.4-p<IID>.apk`, marked Latest.
+Download it from the
+[latest release](https://github.com/aegorsuch/weartak-plugin-gotenna/releases/latest).
 Display names omit commit metadata without duplicating the pipeline suffix.
 Provenance identifies source SHA, pipeline URL, APK digest,
 version and signer. New releases stay draft until the uploaded APK is downloaded
 and size/hash verified. Existing assets remain until release confirmation; only
-older assets owned by this publisher are removed. Newer pipelines cannot be
-replaced by older ones. Human releases/assets and conflicting retries are refused.
+older assets owned by this publisher are removed. The previous `goTenna-...`
+asset naming is not considered publisher-owned and is retained during migration.
+Newer pipelines cannot be replaced by older ones. Human releases/assets and
+conflicting retries are refused.
 
 **Secure setup (operator only; this implementation changes no credentials/settings):**
 Reuse an already approved credential only if it is authorized for this exact

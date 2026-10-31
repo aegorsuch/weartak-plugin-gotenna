@@ -30,7 +30,7 @@ def environment():
 
 
 def asset(iid, asset_id=1):
-    name = f"goTenna-5.8.4-p{iid}.apk"
+    name = f"{p.ASSET_PREFIX}-5.8.4-p{iid}.apk"
     return {"id": asset_id, "name": name, "label": name, "state": "uploaded", "size": 3}
 
 
@@ -62,7 +62,9 @@ class API:
             self.release = dict(data, id=1)
             return copy.deepcopy(self.release)
         if method == "POST" and "/assets?" in path:
-            item = asset(12, 100)
+            query = urllib.parse.parse_qs(path.partition("?")[2])
+            name = query["name"][0]
+            item = dict(asset(12, 100), name=name, label=query["label"][0])
             self.items.append(item)
             return item
         if method == "PATCH":
@@ -110,7 +112,10 @@ class PublisherTests(unittest.TestCase):
         (self.output / "output-metadata.json").write_text(json.dumps(self.metadata))
 
     def publish(self, api):
-        p.publish(api, self.state, *p.artifact(self.root, self.state))
+        p.publish(
+            api, self.state, *p.artifact(self.root, self.state),
+            asset_prefix=p.ASSET_PREFIX,
+        )
 
     def test_required_configuration(self):
         env = environment()
@@ -136,7 +141,14 @@ class PublisherTests(unittest.TestCase):
         self.assertFalse(api.release["prerelease"])
         self.assertEqual(api.release["make_latest"], "true")
         self.assertEqual(api.release["name"], f"{p.TITLE} (5.8.4-p12)")
-        self.assertEqual(api.items[0]["name"], "goTenna-5.8.4-p12.apk")
+        self.assertEqual(api.items[0]["name"], "WearTAK-Plugin-goTenna-5.8.4-p12.apk")
+        self.assertEqual(api.items[0]["label"], api.items[0]["name"])
+        self.assertIn(
+            "https://github.com/aegorsuch/weartak-plugin-gotenna/releases/download/"
+            "TAK.gov-Forge-CI-CD-Pipeline-Release/"
+            "WearTAK-Plugin-goTenna-5.8.4-p12.apk",
+            api.release["body"],
+        )
         self.assertIn(self.state["source_sha"], api.release["body"])
         methods = [c[0] for c in api.calls]
         self.assertLess(methods.index("DOWNLOAD"), methods.index("PATCH"))
@@ -228,6 +240,7 @@ class PublisherTests(unittest.TestCase):
     def test_display_version_drops_sha_without_duplicate_pipeline(self):
         self.assertEqual(p.display_version("5.8.4-p12+aaaaaaaa", 12), "5.8.4-p12")
         self.assertEqual(p.display_version("5.8.4", 12), "5.8.4-p12")
+        self.assertEqual(p.display_version("5.8.4-p12+aaaaaaaa", 11), "5.8.4-p11")
 
     def test_legacy_assets_still_cleaned_after_confirmation(self):
         api = API(dict(self.state, pipeline_iid=11))
@@ -237,6 +250,18 @@ class PublisherTests(unittest.TestCase):
         self.assertNotIn(old, api.items)
         self.assertLess(api.calls.index(("GET", "releases/1")),
                         api.calls.index(("DELETE", "releases/assets/2")))
+
+    def test_previous_filename_is_retained_during_migration(self):
+        api = API(dict(self.state, pipeline_iid=11))
+        old = {
+            "id": 2, "name": "goTenna-5.8.4-p11.apk",
+            "label": "goTenna-5.8.4-p11.apk", "state": "uploaded", "size": 3,
+        }
+        api.items = [old]
+        self.publish(api)
+        self.assertIn(old, api.items)
+        self.assertTrue(any(a["name"] == "WearTAK-Plugin-goTenna-5.8.4-p12.apk"
+                            for a in api.items))
 
     def test_redirect_strips_authentication_and_rejects_http(self):
         request = urllib.request.Request("https://api.github.com/asset",
@@ -256,6 +281,9 @@ class PublisherTests(unittest.TestCase):
                 if path:
                     expected += "/" + path
                 self.assertEqual(call.call_args.args[0].full_url, expected)
+                self.assertEqual(
+                    call.call_args.args[0].get_header("Authorization"), "Bearer fixture"
+                )
 
     def test_publication_never_runs_git_or_changes_refs(self):
         api = API()

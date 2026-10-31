@@ -16,7 +16,10 @@ TAG = "TAK.gov-Forge-CI-CD-Pipeline-Release"
 TITLE = "TAK.gov Forge CI/CD Pipeline Release"
 MARKER = "gotenna-rolling-v1"
 SIGNER = "1579b600cd84e619e76a91c2db6b031938c999bc2aad926b9a51ec2b166d348d"
-ASSET = re.compile(r"goTenna-[0-9A-Za-z._-]*-p([1-9][0-9]*)\.apk")
+ASSET_PREFIX = "WearTAK-Plugin-goTenna"
+ASSET = re.compile(
+    rf"{re.escape(ASSET_PREFIX)}-[0-9A-Za-z._-]*-p([1-9][0-9]*)\.apk"
+)
 LEGACY_ASSET = re.compile(r"GoTenna-p([1-9][0-9]*)\.apk")
 
 
@@ -174,11 +177,11 @@ def asset_pipeline(asset):
 
 def display_version(version, pipeline_iid):
     short = version.split("+", 1)[0]
-    suffix = f"-p{pipeline_iid}"
-    return short if short.endswith(suffix) else short + suffix
+    base = re.sub(r"-p[1-9][0-9]*$", "", short)
+    return f"{base}-p{pipeline_iid}"
 
 
-def publish(api, state, apk, digest, version, code):
+def publish(api, state, apk, digest, version, code, *, asset_prefix):
     repository = api.request("GET", "")
     if (repository.get("full_name") != REPO or repository.get("archived") is not False
             or repository.get("disabled") is not False):
@@ -198,9 +201,15 @@ def publish(api, state, apk, digest, version, code):
     state = dict(state, sha256=digest)
     build = display_version(version, state["pipeline_iid"])
     title = f"{TITLE} ({build})"
+    name = f"{asset_prefix}-{build}.apk"
+    download_url = (
+        f"https://github.com/{REPO}/releases/download/{TAG}/"
+        f"{urllib.parse.quote(name)}"
+    )
     body = (
         "Production-signed GoTenna WearTAK plugin. Radio transport remains unavailable.\n\n"
         f"Version: {version} (versionCode {code})\n\n"
+        f"APK: [{name}]({download_url})\n\n"
         f"Pipeline: {state['pipeline_url']}\n\nSource: `{state['source_sha']}`\n\n"
         f"APK SHA-256: `{digest}`\n\nSigner SHA-256: `{SIGNER}`\n\n"
         "Install the APK asset, not the fixed-anchor source archives. "
@@ -215,7 +224,6 @@ def publish(api, state, apk, digest, version, code):
         })
     release_id = release["id"]
     assets = api.assets(release_id)
-    name = f"goTenna-{build}.apk"
     existing = [item for item in assets if item["name"] == name]
     if len(existing) > 1 or (existing and asset_pipeline(existing[0]) is None):
         raise PublishError("Unmanaged/ambiguous asset collision.")
@@ -252,7 +260,10 @@ def main():
         state = configuration(os.environ)
         apk, digest, version, code = artifact(Path.cwd(), state)
         token = os.environ["GOTENNA_GITHUB_TOKEN"]
-        publish(GitHub(token), state, apk, digest, version, code)
+        publish(
+            GitHub(token), state, apk, digest, version, code,
+            asset_prefix=ASSET_PREFIX,
+        )
     except (PublishError, OSError, ValueError, KeyError, TypeError) as error:
         message = str(error) if isinstance(error, PublishError) else type(error).__name__
         print(f"ERROR: {message} Publication incomplete; see README.md.", file=sys.stderr)
