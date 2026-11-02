@@ -1,5 +1,7 @@
 # goTenna WearTAK plugin
 
+## Purpose and Capabilities
+
 WearTAK plugin foundation for future goTenna radio integration. The app implements the WearTAK
 plugin binding contract and reports radio support as unavailable. It does not scan for, pair with,
 or send data to radios. Open **Plugins > goTenna** in WearTAK for its hosted status page;
@@ -7,43 +9,46 @@ the plugin does not expose a separate launcher activity.
 The app label is **goTenna** and its icon uses the official [goTenna logo image](https://cdn.shopify.com/s/files/1/0149/5551/1856/files/gotenna_fb_logo.png?19589)
 published on [gotenna.com](https://gotenna.com/), preserved at its original proportions and colors.
 
-## Hosted WearTAK UI
+## Status
 
-The service advertises `hostedMainUi = true` and `externalMainActivity = false`.
-`getMainUiSchema()` provides a `STATUS` card explaining the unavailable transport
-and an SDK `ACTION` card labeled **Refresh status**.
-`gotenna.refresh` is a local-only action through `invokeMainUiAction()` that notifies
-the host to reload UI state and plugin status; it never scans for or connects to a radio.
-Unknown actions report a plugin error. Refresh after shutdown is rejected.
-V3 host initialization delegates to the same lifecycle path; no PCM subscription
-or additional radio capability is enabled.
+Integration foundation only: `GoTennaRadioIntegration.status()` reports `connected = false`
+and radio transport as not implemented. Hosted status and local refresh are implemented;
+radio discovery, pairing and data transport are not. Base version is `5.8.4`.
+CI signing and publication configuration is documented below; repository configuration
+alone does not establish a successful release or device validation.
 
-Interactive cards use `MainUiActionContract.createContent` from the shared WearTAK SDK;
-no custom state bindings or unsupported radio controls are advertised. STATUS
-title/subtitle contain the complete explanation; the host need not interpret opaque
-state Bundle keys. The action is dispatched only on an explicit user tap.
-Host discovery, signature-compatible installation, and hosted-card rendering must be
-available in WearTAK to display the page, including support for the shared `ACTION`
-contract. SDK source configuration and local validation provenance are documented in
-[`app/libs/README.md`](app/libs/README.md).
+## Point of Contacts
 
-## What APK inspection established
+No named maintainer or support contact is documented in this repository.
+Canonical project: [TAK.gov Forge](https://git.tak.gov/weartak-plugins/weartak-plugin-gotenna).
 
-Local, read-only inspection of goTenna-supplied ATAK plugin 2.4.0 (`com.gotenna.atak`) established:
+## Ports Required
 
-- Plugin targets ATAK 5.7.0 CIV and registers `com.gotenna.atak.plugin.GoTennaLifecycle`.
-- Manifest requests Bluetooth permissions, among other ATAK app permissions.
-- DEX metadata includes GoTenna ATAK components, radio-manager and IPC-related classes.
-- APK also contains SQLiteCipher and versioned GoTenna database assets.
+No runtime TCP/UDP ports are required by the current plugin implementation.
+Host communication uses Android Binder IPC protected by the signature-level
+`com.weartak.plugin.permission.BIND_PLUGIN` permission. The plugin manifest requests
+neither Internet nor Bluetooth permissions; radio transport is not implemented.
+Build and CI network destinations are documented under [TAK.gov Forge CI](#takgov-forge-ci)
+and [GitHub CI and releases](#github-ci-and-releases).
 
-These are observations about the ATAK plugin, not a documented WearTAK transport contract. Inspection
-did not establish a supported GoTenna Wear OS SDK or radio protocol. This app therefore does not
-guess at Bluetooth services, commands, pairing, encryption, or message formats. Obtain a vendor
-SDK/API or protocol specification before implementing transport behavior.
+## Equipment Required
 
-The APK and its decompiled contents are not part of this repository.
+A Wear OS watch is required by the manifest's `android.hardware.type.watch` feature,
+with Android API 30 or later (`minSdk = 30`). A compatible WearTAK host must support
+plugin discovery, hosted cards and the shared ACTION contract, and must have a
+signing certificate matching the plugin. Build prerequisites are listed under
+[Build and test](#build-and-test).
 
-## Build and test
+## Equipment Supported
+
+The declared platform target is Wear OS watches, with compile/target SDK 34 and
+minimum API 30. Specific watch models and device-tested compatibility are not
+documented. No goTenna radio models are currently supported by this implementation.
+Inspection of the separate ATAK plugin does not establish Wear OS radio support.
+
+## Compilation
+
+### Build and test
 
 Requires JDK 17, Android SDK, and compatible SDK AARs built as described in
 [`app/libs/README.md`](app/libs/README.md). AARs are ignored, not committed:
@@ -61,7 +66,7 @@ and versionCode `584`. Forge builds use `5.8.4-p<IID>+<sha>` and
 `584 * 10000 + CI_PIPELINE_IID`, with IID restricted to `0..9999`.
 APK archive names use `goTenna-5.8.4-<versionCode>`.
 
-## TAK.gov Forge CI
+### TAK.gov Forge CI
 
 Canonical source is `weartak-plugins/weartak-plugin-gotenna` on TAK.gov Forge,
 default branch `main`. `.gitlab-ci.yml` verifies merge requests, branch pushes,
@@ -89,7 +94,7 @@ Logs should report `Token exchange successful` and `takArtifactory for plugins: 
 without printing credentials. If token exchange reports a first-login requirement,
 sign in to `https://artifacts.tak.gov` once and retry the failed job.
 
-### Production signing (Sextant/LACE shared key)
+#### Production signing (Sextant/LACE shared key)
 
 After verification passes, `main_release` runs only on protected default-branch
 pushes in the canonical Forge project. It uses the same inherited protected,
@@ -117,7 +122,7 @@ signing compatibility with the reference production
 certificate, not device installation, host version compatibility or radio support.
 Unprotected branches, merge requests and tags never run production signing.
 
-### Personal GitHub rolling release
+#### Personal GitHub rolling release
 
 The intended destination is the personal repository
 [`aegorsuch/weartak-plugin-gotenna`](https://github.com/aegorsuch/weartak-plugin-gotenna),
@@ -173,7 +178,7 @@ python -m unittest discover -s ci\tests -v
 
 The GitHub debug prerelease below is not a production artifact substitute.
 
-## GitHub CI and releases
+### GitHub CI and releases
 
 `.github/workflows/ci.yml` runs unit tests, debug assembly and Android lint for pushes,
 pull requests and manual runs. Pushing a `v*` tag publishes the verified debug APK and
@@ -213,3 +218,48 @@ publication, or can be run manually with a published tag. Set repository variabl
 `RELEASE_TESTER` to an eligible GitHub username to assign it. Actions must have permission to
 create issues and releases, and Issues must be enabled. Tag pushes and remote workflow execution
 have not been performed as part of local implementation.
+
+## Developer Notes
+
+### Hosted WearTAK UI
+
+The service advertises `hostedMainUi = true` and `externalMainActivity = false`.
+`getMainUiSchema()` provides a `STATUS` card explaining the unavailable transport
+and an SDK `ACTION` card labeled **Refresh status**.
+`gotenna.refresh` is a local-only action through `invokeMainUiAction()` that notifies
+the host to reload UI state and plugin status; it never scans for or connects to a radio.
+Unknown actions report a plugin error. Refresh after shutdown is rejected.
+V3 host initialization delegates to the same lifecycle path; no PCM subscription
+or additional radio capability is enabled.
+
+Interactive cards use `MainUiActionContract.createContent` from the shared WearTAK SDK;
+no custom state bindings or unsupported radio controls are advertised. STATUS
+title/subtitle contain the complete explanation; the host need not interpret opaque
+state Bundle keys. The action is dispatched only on an explicit user tap.
+Host discovery, signature-compatible installation, and hosted-card rendering must be
+available in WearTAK to display the page, including support for the shared `ACTION`
+contract. SDK source configuration and local validation provenance are documented in
+[`app/libs/README.md`](app/libs/README.md).
+
+### What APK inspection established
+
+Local, read-only inspection of goTenna-supplied ATAK plugin 2.4.0 (`com.gotenna.atak`) established:
+
+- Plugin targets ATAK 5.7.0 CIV and registers `com.gotenna.atak.plugin.GoTennaLifecycle`.
+- Manifest requests Bluetooth permissions, among other ATAK app permissions.
+- DEX metadata includes GoTenna ATAK components, radio-manager and IPC-related classes.
+- APK also contains SQLiteCipher and versioned GoTenna database assets.
+
+These are observations about the ATAK plugin, not a documented WearTAK transport contract. Inspection
+did not establish a supported GoTenna Wear OS SDK or radio protocol. This app therefore does not
+guess at Bluetooth services, commands, pairing, encryption, or message formats. Obtain a vendor
+SDK/API or protocol specification before implementing transport behavior.
+
+The APK and its decompiled contents are not part of this repository.
+
+## License
+
+This repository includes the [GNU General Public License, version 3](LICENSE).
+This README reformat does not change that license. The separate WearTAK SDK and
+third-party assets, including the goTenna logo linked above, remain subject to their
+respective licensing terms; this section does not relicense them.
