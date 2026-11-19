@@ -27,6 +27,42 @@ class PublishError(Exception):
     pass
 
 
+class CatalogDispatchError(PublishError):
+    pass
+
+
+class RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise CatalogDispatchError("Redirect refused.")
+
+
+def dispatch_market_catalog(token):
+    if not token:
+        raise CatalogDispatchError("Missing MARKET_CATALOG_DISPATCH_TOKEN.")
+    request = urllib.request.Request(
+        "https://api.github.com/repos/aegorsuch/weartak-wearos/"
+        "actions/workflows/publish-market-catalog.yml/dispatches",
+        data=json.dumps({"ref": "main"}).encode(),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "GoTenna-Forge-release",
+        },
+        method="POST",
+    )
+    opener = urllib.request.build_opener(RefuseRedirect())
+    try:
+        with opener.open(request, timeout=30) as response:
+            if response.status != 204:
+                raise CatalogDispatchError(f"Unexpected HTTP {response.status}; expected 204.")
+    except urllib.error.HTTPError as error:
+        raise CatalogDispatchError(f"GitHub HTTP {error.code}.") from None
+    except (urllib.error.URLError, OSError):
+        raise CatalogDispatchError("GitHub HTTPS request failed; check runner connectivity.") from None
+
+
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if urllib.parse.urlsplit(newurl).scheme != "https":
@@ -181,7 +217,7 @@ def display_version(version, pipeline_iid):
     return f"{base}-p{pipeline_iid}"
 
 
-def publish(api, state, apk, digest, version, code, *, asset_prefix):
+def publish(api, state, apk, digest, version, code, *, asset_prefix, catalog_token):
     repository = api.request("GET", "")
     if (repository.get("full_name") != REPO or repository.get("archived") is not False
             or repository.get("disabled") is not False):
@@ -252,7 +288,9 @@ def publish(api, state, apk, digest, version, code, *, asset_prefix):
         owner = asset_pipeline(old)
         if owner is not None and owner < state["pipeline_iid"]:
             api.request("DELETE", f"releases/assets/{old['id']}")
+    dispatch_market_catalog(catalog_token)
     print(f"Published {REPO}: {TAG}, source {state['source_sha']}, SHA256 {digest}")
+    print("Market catalog refresh queued; workflow completion is not yet confirmed.")
 
 
 def main():
@@ -263,7 +301,17 @@ def main():
         publish(
             GitHub(token), state, apk, digest, version, code,
             asset_prefix=ASSET_PREFIX,
+            catalog_token=os.environ.get("MARKET_CATALOG_DISPATCH_TOKEN"),
         )
+    except CatalogDispatchError as error:
+        print(
+            f"ERROR: Release remains published, but market catalog dispatch failed: {error} "
+            "Configure the separate destination-only Actions: write credential "
+            "MARKET_CATALOG_DISPATCH_TOKEN, then retry the latest protected-main publisher. "
+            "Hourly catalog fallback remains; see README.md.",
+            file=sys.stderr,
+        )
+        return 1
     except (PublishError, OSError, ValueError, KeyError, TypeError) as error:
         message = str(error) if isinstance(error, PublishError) else type(error).__name__
         print(f"ERROR: {message} Publication incomplete; see README.md.", file=sys.stderr)

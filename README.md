@@ -170,6 +170,28 @@ Missing token/anchor or failed access checks fail publication explicitly. Once
 prerequisites exist, retry the latest protected-main publisher (older artifacts
 may be stale/expired), without bypassing signing or test gates.
 
+After confirmed stable APK publication and cleanup of older owned assets, the
+publisher requests an immediate catalog refresh in `aegorsuch/weartak-wearos`
+through `publish-market-catalog.yml` on `main`. Stale/skipped pipelines and failed
+publications never notify; GitHub debug prereleases do not use this hook.
+Catalog membership remains curated, signer/checksum validation stays required,
+and the hourly fallback remains unchanged. Dispatch acceptance means queued,
+not completed: Actions queue time and catalog workflow runtime still apply.
+
+**Catalog dispatch setup (operator only):** Create a separate
+[fine-grained PAT](https://github.com/settings/personal-access-tokens/new)
+restricted to `aegorsuch/weartak-wearos`, with **Actions: write**. Supply it as
+`MARKET_CATALOG_DISPATCH_TOKEN` in
+[canonical GitLab CI/CD variables](https://git.tak.gov/weartak-plugins/weartak-plugin-gotenna/-/settings/ci_cd),
+protected, masked, hidden, expansion disabled, environment scope `*`.
+Do not reuse or broaden `GOTENNA_GITHUB_TOKEN`. The dispatch destination/ref are
+fixed, redirects are refused, timeout is 30 seconds, and HTTP 204 is required.
+Missing dispatch credentials or a failed request explicitly fail the publisher
+job **after publication**; the release remains published. Correct credentials or
+connectivity, then retry the latest protected-main publisher while its verified
+artifacts remain available. A verified same-pipeline retry can dispatch again
+without another APK upload. Hourly fallback still applies if notification fails.
+
 Run focused offline publisher tests:
 
 ```powershell
