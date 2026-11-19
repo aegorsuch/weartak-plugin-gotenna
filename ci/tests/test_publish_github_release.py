@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -87,6 +88,9 @@ class API:
 
 class PublisherTests(unittest.TestCase):
     def setUp(self):
+        dispatch = patch.object(p, "dispatch_market_catalog")
+        self.dispatch = dispatch.start()
+        self.addCleanup(dispatch.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -115,6 +119,7 @@ class PublisherTests(unittest.TestCase):
         p.publish(
             api, self.state, *p.artifact(self.root, self.state),
             asset_prefix=p.ASSET_PREFIX,
+            catalog_token="dispatch-fixture",
         )
 
     def test_required_configuration(self):
@@ -154,19 +159,60 @@ class PublisherTests(unittest.TestCase):
         self.assertLess(methods.index("DOWNLOAD"), methods.index("PATCH"))
         self.publish(api)
         self.assertEqual(len(api.items), 1)
+        self.assertEqual(self.dispatch.call_count, 2)
+        self.dispatch.assert_called_with("dispatch-fixture")
 
     def test_cleanup_only_older_owned_after_confirmation(self):
         api = API(dict(self.state, pipeline_iid=11))
         api.items = [asset(11, 2), dict(asset(10, 3), label="human"), asset(13, 4)]
+        self.dispatch.side_effect = lambda token: api.calls.append(("DISPATCH", "catalog"))
         self.publish(api)
         self.assertEqual({a["id"] for a in api.items}, {3, 4, 100})
         self.assertLess(api.calls.index(("GET", "releases/1")),
                         api.calls.index(("DELETE", "releases/assets/2")))
+        self.assertLess(api.calls.index(("DELETE", "releases/assets/2")),
+                        api.calls.index(("DISPATCH", "catalog")))
 
     def test_older_pipeline_does_not_write(self):
         api = API(dict(self.state, pipeline_iid=13))
         self.publish(api)
         self.assertTrue(all(c[0] == "GET" for c in api.calls))
+        self.dispatch.assert_not_called()
+
+    def test_dispatch_failure_preserves_release_and_retry_notifies_without_upload(self):
+        api = API()
+        self.dispatch.side_effect = p.CatalogDispatchError("GitHub HTTP 403.")
+        with self.assertRaises(p.CatalogDispatchError):
+            self.publish(api)
+        self.assertFalse(api.release["draft"])
+        self.assertEqual(len(api.items), 1)
+        api.calls.clear()
+        self.dispatch.side_effect = None
+        self.publish(api)
+        self.assertFalse(any(method == "POST" for method, path in api.calls))
+        self.assertEqual(self.dispatch.call_count, 2)
+
+    def test_dispatch_failure_reports_published_release_and_recovery(self):
+        for token in (None, "dispatch-fixture"):
+            self.dispatch.side_effect = p.CatalogDispatchError(
+                "Missing MARKET_CATALOG_DISPATCH_TOKEN." if token is None else "GitHub HTTP 403."
+            )
+            env = environment()
+            if token:
+                env["MARKET_CATALOG_DISPATCH_TOKEN"] = token
+            api = API()
+            with self.subTest(token_present=bool(token)), \
+                    patch.dict(p.os.environ, env, clear=True), \
+                    patch.object(p, "GitHub", return_value=api), \
+                    patch.object(p, "artifact", return_value=p.artifact(self.root, self.state)), \
+                    patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                self.assertEqual(p.main(), 1)
+            self.dispatch.assert_called_with(token)
+            self.assertFalse(api.release["draft"])
+            self.assertIn("Release remains published", stderr.getvalue())
+            self.assertIn("retry the latest protected-main publisher", stderr.getvalue())
+            self.assertIn("Hourly catalog fallback remains", stderr.getvalue())
+            self.assertNotIn("Publication incomplete", stderr.getvalue())
 
     def test_conflicting_retry_and_unmanaged_release_fail_before_writes(self):
         for change in (
@@ -179,6 +225,11 @@ class PublisherTests(unittest.TestCase):
         api.release["body"] = "human release"
         with self.assertRaises(p.PublishError):
             self.publish(api)
+        api = API(self.state)
+        api.release["prerelease"] = True
+        with self.assertRaises(p.PublishError):
+            self.publish(api)
+        self.dispatch.assert_not_called()
 
     def test_missing_anchor_or_wrong_repository_never_writes(self):
         for change in ({"full_name": "company/repo"}, {"archived": True}, {"disabled": True}):
@@ -193,7 +244,7 @@ class PublisherTests(unittest.TestCase):
             self.publish(api)
 
     def test_failures_preserve_previous_assets(self):
-        for stage in ("download", "upload", "patch", "confirm"):
+        for stage in ("download", "upload", "patch", "confirm", "cleanup"):
             api = API(dict(self.state, pipeline_iid=11))
             old = asset(11, 2)
             api.items = [old]
@@ -204,11 +255,14 @@ class PublisherTests(unittest.TestCase):
                     (stage == "upload" and method == "POST" and "/assets?" in path)
                     or (stage == "patch" and method == "PATCH")
                     or (stage == "confirm" and path == "releases/1" and method == "GET")
+                    or (stage == "cleanup" and method == "DELETE")
                 )
             with self.subTest(stage=stage), self.assertRaises(p.PublishError):
                 self.publish(api)
             self.assertIn(old, api.items)
-            self.assertFalse(any(c[0] == "DELETE" for c in api.calls))
+            if stage != "cleanup":
+                self.assertFalse(any(c[0] == "DELETE" for c in api.calls))
+            self.dispatch.assert_not_called()
 
     def test_artifact_tampering_and_provenance(self):
         for filename, value in (
@@ -291,6 +345,63 @@ class PublisherTests(unittest.TestCase):
             self.publish(api)
         self.assertFalse(any("/git/" in path for method, path in api.calls if method != "GET"))
         self.assertIn("may not yet be mirrored", api.release["body"])
+
+
+class CatalogDispatchTests(unittest.TestCase):
+    def test_fixed_destination_payload_and_separate_authentication(self):
+        response = MagicMock()
+        response.__enter__.return_value.status = 204
+        with patch.object(p.urllib.request.OpenerDirector, "open", return_value=response) as call:
+            p.dispatch_market_catalog("catalog-only-token")
+        request = call.call_args.args[0]
+        self.assertEqual(
+            request.full_url,
+            "https://api.github.com/repos/aegorsuch/weartak-wearos/"
+            "actions/workflows/publish-market-catalog.yml/dispatches",
+        )
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(json.loads(request.data), {"ref": "main"})
+        self.assertEqual(request.get_header("Authorization"), "Bearer catalog-only-token")
+        self.assertEqual(call.call_args.kwargs["timeout"], 30)
+
+    def test_missing_token_never_connects(self):
+        with patch.object(p.urllib.request.OpenerDirector, "open") as call:
+            with self.assertRaisesRegex(p.CatalogDispatchError, "Missing MARKET_CATALOG_DISPATCH_TOKEN"):
+                p.dispatch_market_catalog(None)
+        call.assert_not_called()
+
+    def test_failures_are_explicit_and_redacted(self):
+        for failure in (
+            urllib.error.HTTPError("https://example.invalid", 403, "secret-body", {}, None),
+            urllib.error.URLError("secret-network-detail"),
+            TimeoutError("secret-timeout-detail"),
+        ):
+            with self.subTest(failure=type(failure).__name__), \
+                    patch.object(p.urllib.request.OpenerDirector, "open", side_effect=failure):
+                with self.assertRaises(p.CatalogDispatchError) as caught:
+                    p.dispatch_market_catalog("secret-token")
+            self.assertNotIn("secret", str(caught.exception))
+        response = MagicMock()
+        response.__enter__.return_value.status = 200
+        with patch.object(p.urllib.request.OpenerDirector, "open", return_value=response):
+            with self.assertRaisesRegex(p.CatalogDispatchError, "expected 204"):
+                p.dispatch_market_catalog("secret-token")
+
+    def test_redirects_refused_without_following_or_forwarding_token(self):
+        opener = urllib.request.build_opener(p.RefuseRedirect())
+        request = urllib.request.Request(
+            "https://api.github.com/dispatches", data=b"{}", method="POST",
+            headers={"Authorization": "Bearer catalog-only-token"},
+        )
+        for status in (301, 302, 303, 307, 308):
+            with self.subTest(status=status), \
+                    patch.object(opener, "open") as follow:
+                with self.assertRaises((p.CatalogDispatchError, urllib.error.HTTPError)):
+                    opener.error(
+                        "http", request, io.BytesIO(), status, "Redirect",
+                        {"location": "https://example.invalid/dispatches"},
+                    )
+                follow.assert_not_called()
 
 
 if __name__ == "__main__":
