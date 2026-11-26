@@ -13,7 +13,7 @@ published on [gotenna.com](https://gotenna.com/), preserved at its original prop
 
 Integration foundation only: `GoTennaRadioIntegration.status()` reports `connected = false`
 and radio transport as not implemented. Hosted status and local refresh are implemented;
-radio discovery, pairing and data transport are not. Base version is `5.8.4`.
+radio discovery, pairing and data transport are not. Base version is `5.9.0`.
 CI signing and publication configuration is documented below; repository configuration
 alone does not establish a successful release or device validation.
 
@@ -61,10 +61,10 @@ WearTAK SDK AAR dependencies must include the shared ACTION contract. No signing
 credentials are included; release signing may be configured externally using the existing
 `WEARTAK_SIGNING_PROPERTIES` convention.
 
-Versioning matches WearTAK (WEARTAK-239): local builds use versionName `5.8.4`
-and versionCode `584`. Forge builds use `5.8.4-p<IID>+<sha>` and
-`584 * 10000 + CI_PIPELINE_IID`, with IID restricted to `0..9999`.
-APK archive names use `goTenna-5.8.4-<versionCode>`.
+Versioning matches WearTAK (WEARTAK-239): local builds use versionName `5.9.0`
+and versionCode `590`. Forge builds use `5.9.0-p<IID>+<sha>` and
+`590 * 10000 + CI_PIPELINE_IID`, with IID restricted to `0..9999`.
+APK archive names use `goTenna-5.9.0-<versionCode>`.
 
 ### TAK.gov Forge CI
 
@@ -140,8 +140,8 @@ The release identifies the authoritative canonical source commit even when that
 commit has not yet been mirrored to GitHub.
 
 The stable rolling release is titled **TAK.gov Forge CI/CD Pipeline Release
-(5.8.4-p<IID>)**, with asset
-`WearTAK-Plugin-goTenna-5.8.4-p<IID>.apk`, marked Latest.
+(5.9.0-p<IID>)**, with asset
+`WearTAK-Plugin-goTenna-5.9.0-p<IID>.apk`, marked Latest.
 Download it from the
 [latest release](https://github.com/aegorsuch/weartak-plugin-gotenna/releases/latest).
 Display names omit commit metadata without duplicating the pipeline suffix.

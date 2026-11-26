@@ -31,7 +31,7 @@ def environment():
 
 
 def asset(iid, asset_id=1):
-    name = f"{p.ASSET_PREFIX}-5.8.4-p{iid}.apk"
+    name = f"{p.ASSET_PREFIX}-5.9.0-p{iid}.apk"
     return {"id": asset_id, "name": name, "label": name, "state": "uploaded", "size": 3}
 
 
@@ -106,8 +106,8 @@ class PublisherTests(unittest.TestCase):
         self.metadata = {
             "applicationId": "com.weartak.plugin.gotenna", "variantName": "release",
             "elements": [{
-                "versionCode": 5840012, "versionName": "5.8.4-p12+aaaaaaaa",
-                "outputFile": "goTenna-5.8.4-5840012-release.apk",
+                "versionCode": 5900012, "versionName": "5.9.0-p12+aaaaaaaa",
+                "outputFile": "goTenna-5.9.0-5900012-release.apk",
             }],
         }
         self.write_metadata()
@@ -145,13 +145,13 @@ class PublisherTests(unittest.TestCase):
         self.assertFalse(api.release["draft"])
         self.assertFalse(api.release["prerelease"])
         self.assertEqual(api.release["make_latest"], "true")
-        self.assertEqual(api.release["name"], f"{p.TITLE} (5.8.4-p12)")
-        self.assertEqual(api.items[0]["name"], "WearTAK-Plugin-goTenna-5.8.4-p12.apk")
+        self.assertEqual(api.release["name"], f"{p.TITLE} (5.9.0-p12)")
+        self.assertEqual(api.items[0]["name"], "WearTAK-Plugin-goTenna-5.9.0-p12.apk")
         self.assertEqual(api.items[0]["label"], api.items[0]["name"])
         self.assertIn(
             "https://github.com/aegorsuch/weartak-plugin-gotenna/releases/download/"
             "TAK.gov-Forge-CI-CD-Pipeline-Release/"
-            "WearTAK-Plugin-goTenna-5.8.4-p12.apk",
+            "WearTAK-Plugin-goTenna-5.9.0-p12.apk",
             api.release["body"],
         )
         self.assertIn(self.state["source_sha"], api.release["body"])
@@ -292,9 +292,9 @@ class PublisherTests(unittest.TestCase):
             p.artifact(self.root, self.state)
 
     def test_display_version_drops_sha_without_duplicate_pipeline(self):
-        self.assertEqual(p.display_version("5.8.4-p12+aaaaaaaa", 12), "5.8.4-p12")
-        self.assertEqual(p.display_version("5.8.4", 12), "5.8.4-p12")
-        self.assertEqual(p.display_version("5.8.4-p12+aaaaaaaa", 11), "5.8.4-p11")
+        self.assertEqual(p.display_version("5.9.0-p12+aaaaaaaa", 12), "5.9.0-p12")
+        self.assertEqual(p.display_version("5.9.0", 12), "5.9.0-p12")
+        self.assertEqual(p.display_version("5.9.0-p12+aaaaaaaa", 11), "5.9.0-p11")
 
     def test_legacy_assets_still_cleaned_after_confirmation(self):
         api = API(dict(self.state, pipeline_iid=11))
@@ -314,7 +314,7 @@ class PublisherTests(unittest.TestCase):
         api.items = [old]
         self.publish(api)
         self.assertIn(old, api.items)
-        self.assertTrue(any(a["name"] == "WearTAK-Plugin-goTenna-5.8.4-p12.apk"
+        self.assertTrue(any(a["name"] == "WearTAK-Plugin-goTenna-5.9.0-p12.apk"
                             for a in api.items))
 
     def test_redirect_strips_authentication_and_rejects_http(self):
