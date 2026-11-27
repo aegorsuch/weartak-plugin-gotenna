@@ -17,6 +17,12 @@ radio discovery, pairing and data transport are not. Base version is `5.9.0`.
 CI signing and publication configuration is documented below; repository configuration
 alone does not establish a successful release or device validation.
 
+### Changelog
+
+- **5.9.0-p43** - Restored signed TAK.gov APK publication to GitHub by recovering
+  malformed release metadata; fixed GitHub CI Android SDK setup. Package identity
+  and production signing unchanged. Radio transport remains unavailable.
+
 ## Point of Contacts
 
 No named maintainer or support contact is documented in this repository.
