@@ -153,6 +153,12 @@ asset naming is not considered publisher-owned and is retained during migration.
 Newer pipelines cannot be replaced by older ones. Human releases/assets and
 conflicting retries are refused.
 
+Ownership markers normally contain JSON. Recovery also accepts the observed
+unquoted marker format only with its exact field order, canonical pipeline URL,
+matching project ID, positive pipeline IDs and full SHA-256/source hashes.
+Successful publication rewrites it as JSON; malformed markers still fail before
+any release write, and newer-pipeline and conflicting-retry guards remain active.
+
 **Secure setup (operator only; this implementation changes no credentials/settings):**
 Reuse an already approved credential only if it is authorized for this exact
 personal repository. Provide it as `GOTENNA_GITHUB_TOKEN`, protected, masked,

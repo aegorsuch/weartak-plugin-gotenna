@@ -195,7 +195,25 @@ def release_state(release, project_id):
     matches = re.findall(rf"<!-- {MARKER} (.*?) -->", release.get("body") or "")
     if len(matches) != 1:
         raise PublishError("Release is not automation-owned.")
-    previous = json.loads(matches[0])
+    try:
+        previous = json.loads(matches[0])
+    except json.JSONDecodeError:
+        unquoted = re.fullmatch(
+            r"\{pipeline_id: (?P<pipeline_id>[1-9][0-9]*), "
+            r"pipeline_iid: (?P<pipeline_iid>[1-9][0-9]*), "
+            rf"pipeline_url: https://git\.tak\.gov/{re.escape(PROJECT)}/-/pipelines/"
+            r"(?P=pipeline_id), project_id: (?P<project_id>[1-9][0-9]*), "
+            r"sha256: (?P<sha256>[0-9a-f]{64}), "
+            r"source_sha: (?P<source_sha>[0-9a-f]{40})\}",
+            matches[0],
+        )
+        if not unquoted:
+            raise PublishError("Invalid release ownership marker; manual review required.") from None
+        previous = unquoted.groupdict()
+        previous["pipeline_iid"] = int(previous["pipeline_iid"])
+        previous["pipeline_url"] = (
+            f"https://git.tak.gov/{PROJECT}/-/pipelines/{previous['pipeline_id']}"
+        )
     if (not isinstance(previous, dict) or previous.get("project_id") != project_id
             or type(previous.get("pipeline_iid")) is not int or previous["pipeline_iid"] <= 0
             or release.get("tag_name") != TAG or release.get("prerelease")):

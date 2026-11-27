@@ -179,6 +179,68 @@ class PublisherTests(unittest.TestCase):
         self.assertTrue(all(c[0] == "GET" for c in api.calls))
         self.dispatch.assert_not_called()
 
+    def test_unquoted_ownership_marker_is_migrated(self):
+        api = API(self.state)
+        api.release["body"] = (
+            "<!-- gotenna-rolling-v1 {pipeline_id: 1823048, pipeline_iid: 28, "
+            "pipeline_url: https://git.tak.gov/weartak-plugins/weartak-plugin-gotenna/"
+            "-/pipelines/1823048, project_id: 6941, "
+            "sha256: " + "a" * 64 + ", source_sha: " + "b" * 40 + "} -->"
+        )
+        self.state["pipeline_iid"] = 40
+        (self.output / "provenance.json").write_text(json.dumps(self.state))
+        self.metadata["elements"][0].update({
+            "versionCode": 5900040, "versionName": "5.9.0-p40+aaaaaaaa",
+            "outputFile": "goTenna-5.9.0-5900040-release.apk",
+        })
+        self.write_metadata()
+        self.publish(api)
+        self.assertEqual(p.release_state(api.release, "6941")["pipeline_iid"], 40)
+        self.publish(api)
+        self.assertEqual(len(api.items), 1)
+
+    def test_unquoted_marker_rejects_malformed_or_newer_state(self):
+        marker = (
+            "{pipeline_id: 1823048, pipeline_iid: 28, "
+            "pipeline_url: https://git.tak.gov/weartak-plugins/weartak-plugin-gotenna/"
+            "-/pipelines/1823048, project_id: 6941, "
+            "sha256: " + "a" * 64 + ", source_sha: " + "b" * 40 + "}"
+        )
+        for invalid in (
+            marker.replace("/pipelines/1823048", "/pipelines/1"),
+            marker.replace("project_id: 6941", "project_id: 1"),
+            marker.replace("sha256: " + "a" * 64, "sha256: invalid"),
+            marker + ", unexpected: true",
+        ):
+            api = API(self.state)
+            api.release["body"] = f"<!-- {p.MARKER} {invalid} -->"
+            with self.subTest(marker=invalid), self.assertRaises(p.PublishError):
+                self.publish(api)
+            self.assertTrue(all(method == "GET" for method, _ in api.calls))
+        api = API(self.state)
+        api.release["body"] = f"<!-- {p.MARKER} {marker} -->"
+        self.publish(api)
+        self.assertTrue(all(method == "GET" for method, _ in api.calls))
+        self.dispatch.assert_not_called()
+
+    def test_unquoted_marker_conflicting_retry_never_writes(self):
+        marker = (
+            "{pipeline_id: 123, pipeline_iid: 12, "
+            "pipeline_url: https://git.tak.gov/weartak-plugins/weartak-plugin-gotenna/"
+            "-/pipelines/123, project_id: 6941, "
+            f"sha256: {self.digest}, source_sha: {self.state['source_sha']}" + "}"
+        )
+        for invalid in (
+            marker.replace(self.digest, "f" * 64),
+            marker.replace(self.state["source_sha"], "f" * 40),
+        ):
+            api = API(self.state)
+            api.release["body"] = f"<!-- {p.MARKER} {invalid} -->"
+            with self.subTest(marker=invalid), self.assertRaises(p.PublishError):
+                self.publish(api)
+            self.assertTrue(all(method == "GET" for method, _ in api.calls))
+        self.dispatch.assert_not_called()
+
     def test_dispatch_failure_preserves_release_and_retry_notifies_without_upload(self):
         api = API()
         self.dispatch.side_effect = p.CatalogDispatchError("GitHub HTTP 403.")
