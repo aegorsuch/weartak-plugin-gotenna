@@ -26,6 +26,13 @@ default:
 variables:
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
 
+cache:
+  key: "weartak-plugin-gradle-protected"
+  paths:
+    - .gradle/wrapper/
+    - .gradle/caches/
+  policy: pull-push
+
 .artifactory_credentials:
   extends: .artifactory_service_create_token_bash
   before_script:
