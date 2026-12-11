@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">goTenna</string>
+    <string name="app_name">WearTAK Plugin goTenna</string>
+    <string name="plugin_name">goTenna</string>
 </resources>

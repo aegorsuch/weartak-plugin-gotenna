@@ -44,7 +44,7 @@ class GoTennaRadioIntegrationTest {
             val plugin = IWearTakPlugin.Stub.asInterface(service.onBind(Intent()))
 
             assertNotNull(plugin.pluginInfo)
-            assertEquals("goTenna", plugin.pluginInfo.displayName)
+            assertEquals(if (BuildConfig.DEBUG) "goTenna Dev" else "goTenna", plugin.pluginInfo.displayName)
             assertTrue(plugin.capabilities.hostedMainUi)
             assertFalse(plugin.capabilities.externalMainActivity)
             assertFalse(plugin.capabilities.deviceIntegration)
@@ -67,11 +67,14 @@ class GoTennaRadioIntegrationTest {
     }
 
     @Test
-    fun applicationUsesGoTennaMenuNameAndOfficialLogoIcon() {
+    fun applicationUsesVariantLabelAndOfficialLogoIcon() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val info = app.packageManager.getApplicationInfo(BuildConfig.APPLICATION_ID, 0)
 
-        assertEquals("goTenna", app.packageManager.getApplicationLabel(info).toString())
+        assertEquals(
+            if (BuildConfig.DEBUG) "WearTAK Plugin goTenna Dev" else "WearTAK Plugin goTenna",
+            app.packageManager.getApplicationLabel(info).toString(),
+        )
         assertEquals(R.drawable.gotenna_logo, info.icon)
         assertNotNull(info.loadIcon(app.packageManager))
     }
