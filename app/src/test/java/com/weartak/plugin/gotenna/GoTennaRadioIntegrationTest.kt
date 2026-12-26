@@ -44,7 +44,8 @@ class GoTennaRadioIntegrationTest {
             val plugin = IWearTakPlugin.Stub.asInterface(service.onBind(Intent()))
 
             assertNotNull(plugin.pluginInfo)
-            assertEquals(if (BuildConfig.DEBUG) "goTenna Dev" else "goTenna", plugin.pluginInfo.displayName)
+            assertEquals(if (BuildConfig.DEBUG || BuildConfig.BUILD_TYPE == "dev") "goTenna Dev" else "goTenna", plugin.pluginInfo.displayName)
+            assertEquals(BuildConfig.APPLICATION_ID, plugin.pluginInfo.pluginId)
             assertTrue(plugin.capabilities.hostedMainUi)
             assertFalse(plugin.capabilities.externalMainActivity)
             assertFalse(plugin.capabilities.deviceIntegration)
@@ -72,11 +73,34 @@ class GoTennaRadioIntegrationTest {
         val info = app.packageManager.getApplicationInfo(BuildConfig.APPLICATION_ID, 0)
 
         assertEquals(
-            if (BuildConfig.DEBUG) "WearTAK Plugin goTenna Dev" else "WearTAK Plugin goTenna",
+            if (BuildConfig.DEBUG || BuildConfig.BUILD_TYPE == "dev") "WearTAK Plugin goTenna Dev" else "WearTAK Plugin goTenna",
             app.packageManager.getApplicationLabel(info).toString(),
         )
         assertEquals(R.drawable.gotenna_logo, info.icon)
         assertNotNull(info.loadIcon(app.packageManager))
+    }
+
+    @Test
+    fun pluginServiceUsesVariantPackageAndBindingPermission() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val service = app.packageManager.getServiceInfo(
+            android.content.ComponentName(app, WearTakPluginService::class.java),
+            0,
+        )
+        val isDev = BuildConfig.BUILD_TYPE == "dev"
+        assertEquals("com.weartak.plugin.gotenna" + if (isDev) ".dev" else "", BuildConfig.APPLICATION_ID)
+        assertEquals(
+            if (isDev) "com.weartak.wearos.dev.permission.BIND_PLUGIN"
+            else "com.weartak.plugin.permission.BIND_PLUGIN",
+            service.permission,
+        )
+        assertTrue(service.exported)
+        val discovery = Intent("com.weartak.plugin.action.PLUGIN_SERVICE")
+            .addCategory(Intent.CATEGORY_DEFAULT)
+            .setPackage(BuildConfig.APPLICATION_ID)
+        assertTrue(app.packageManager.queryIntentServices(discovery, 0).any {
+            it.serviceInfo.name == WearTakPluginService::class.java.name
+        })
     }
 
     @Test

@@ -83,7 +83,7 @@ jobs:
           cp .sdk-source/build/outputs/aar/weartak-plugin-sdk-debug.aar app/libs/
           cp .sdk-source/build/outputs/aar/weartak-plugin-sdk-release.aar app/libs/
       - name: Test, assemble and lint
-        run: bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+        run: bash ./gradlew --no-daemon :app:testDebugUnitTest :app:testDevUnitTest :app:assembleDebug :app:assembleDev :app:lintDebug :app:lintDev
       - name: Upload verification reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -91,7 +91,9 @@ jobs:
           name: verification-reports
           path: |
             app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/tests/testDevUnitTest/
             app/build/reports/lint-results-debug.*
+            app/build/reports/lint-results-dev.*
             .sdk-source/build/reports/tests/
           retention-days: 14
           if-no-files-found: warn

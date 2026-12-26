@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <permission
+        android:name="com.weartak.plugin.permission.BIND_PLUGIN"
+        tools:node="remove" />
+</manifest>

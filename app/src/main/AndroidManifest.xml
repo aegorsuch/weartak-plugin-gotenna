@@ -23,7 +23,7 @@
         <service
             android:name=".WearTakPluginService"
             android:exported="true"
-            android:permission="com.weartak.plugin.permission.BIND_PLUGIN">
+            android:permission="${pluginServicePermission}">
             <intent-filter>
                 <action android:name="com.weartak.plugin.action.PLUGIN_SERVICE" />
                 <category android:name="android.intent.category.DEFAULT" />
