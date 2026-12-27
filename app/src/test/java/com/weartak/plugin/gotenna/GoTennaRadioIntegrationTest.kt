@@ -88,7 +88,7 @@ class GoTennaRadioIntegrationTest {
             android.content.pm.PackageManager.GET_META_DATA,
         )
         val isDev = BuildConfig.BUILD_TYPE == "dev"
-        val expectedName = if (isDev) "goTenna Dev" else "goTenna"
+        val expectedName = if (BuildConfig.DEBUG || isDev) "goTenna Dev" else "goTenna"
         assertEquals("com.weartak.plugin.gotenna" + if (isDev) ".dev" else "", BuildConfig.APPLICATION_ID)
         assertEquals(
             if (isDev) "com.weartak.wearos.dev.permission.BIND_PLUGIN"
