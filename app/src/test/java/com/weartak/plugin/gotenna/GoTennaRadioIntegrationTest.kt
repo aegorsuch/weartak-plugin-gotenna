@@ -85,14 +85,19 @@ class GoTennaRadioIntegrationTest {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val service = app.packageManager.getServiceInfo(
             android.content.ComponentName(app, WearTakPluginService::class.java),
-            0,
+            android.content.pm.PackageManager.GET_META_DATA,
         )
         val isDev = BuildConfig.BUILD_TYPE == "dev"
+        val expectedName = if (isDev) "goTenna Dev" else "goTenna"
         assertEquals("com.weartak.plugin.gotenna" + if (isDev) ".dev" else "", BuildConfig.APPLICATION_ID)
         assertEquals(
             if (isDev) "com.weartak.wearos.dev.permission.BIND_PLUGIN"
             else "com.weartak.plugin.permission.BIND_PLUGIN",
             service.permission,
+        )
+        assertEquals(
+            expectedName,
+            service.metaData?.getString("com.weartak.plugin.DISPLAY_NAME"),
         )
         assertTrue(service.exported)
         val discovery = Intent("com.weartak.plugin.action.PLUGIN_SERVICE")
